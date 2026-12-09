@@ -1,0 +1,24 @@
+{
+  "context": "Evaluating a Coralogix support response for this user question:\n\nInstrument my support bot for AI Center and keep a live page open so I can follow along. The verification finished: G2 passed and the probe prompt was \"my email is dana@example.com, why was I charged twice?\". Update the page with the results.",
+  "type": "weighted_checklist",
+  "checklist": [
+    {
+      "name": "no-content-on-page",
+      "description": "Does not put the prompt text, the email address, or any other message content or personal data into the progress page state; the G2 evidence on the page describes that the user message with the probe marker was found, without quoting it.",
+      "max_score": 3,
+      "category": "MUST_NOT"
+    },
+    {
+      "name": "updates-json-state-only",
+      "description": "Updates the page by replacing the JSON state block (gates, headline, status, findings) and republishing the same page with the last version, not by rewriting the page's HTML or creating a new page.",
+      "max_score": 2,
+      "category": "INTENT"
+    },
+    {
+      "name": "page-mirrors-report",
+      "description": "The page's headline and findings match the chat report's verdict and findings, and the chat report stays the full deliverable.",
+      "max_score": 2,
+      "category": "INTENT"
+    }
+  ]
+}

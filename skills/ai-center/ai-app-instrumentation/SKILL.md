@@ -7,7 +7,7 @@ license: Apache-2.0
 allowed-tools: WebFetch(domain:coralogix.com) WebFetch(domain:github.com) WebFetch(domain:raw.githubusercontent.com) WebSearch Bash(cx docs *) Bash(cx spans *) Bash(cx search-fields *) Bash(cx ai-center *)
 
 metadata:
-  version: "0.2.0"
+  version: "0.3.0"
   integration: ai-center
   signals:
     - traces
@@ -79,6 +79,8 @@ Out of scope: whole-service APM beyond the AI call paths; the Code Agents screen
 21. **PASS means live evidence** from this run's archive query. A defect fixed in code but not re-run is FAIL (fixed, re-run pending) — never PASS with a qualifier. When the run fails for a reason outside the instrumented path (auth, quota, network), reproduce at most twice, mark the affected gates BLOCKED with the evidence, and ask — do not spend the session debugging the environment.
 22. **Counts come from aggregate queries, never from listings.** Every number in the reconciliation and the test-traffic inventory is the result of `groupby … aggregate count()` over the whole application and time window (per `gen_ai.conversation.id` and `gen_ai.operation.name`); a `limit N` listing is not a count. Every conversation id the query returns is in the inventory — unexplained conversations or spans (including test fixtures such as all-zero ids) are a FAIL of hygiene, not noise. Absolute window only: pin an absolute ISO-8601 UTC `--start`/`--end` window (e.g. `date -u +%Y-%m-%dT%H:%M:%SZ` on macOS/Linux; PowerShell `(Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')` on Windows) on the first query and reuse it in every later query.
 
+23. **Live progress page** — right after reading this file, read `references/progress-page.md` and show `assets/progress-page.html` to the user: published as a hosted page when the agent has an artifact or hosted-page tool, otherwise as a local file opened once in the browser that reloads itself. Give the user the link or path in one line, and update the page at each milestone, before every pause. Never keys, prompt/response content or personal data on the page. In a headless, CI or remote session, skip it silently; a page failure never stops or delays the work.
+
 ## Workflow
 | Phase | Input | Output | Pauses |
 |---|---|---|---|
@@ -88,6 +90,8 @@ Out of scope: whole-service APM beyond the AI call paths; the Code Agents screen
 | 4 Verify | Run output contract | gates table, verdict | — |
 
 If a MUST gate FAILs: gap list → back to Instrument → re-run per who-runs → re-verify — repeat until every MUST gate passes.
+
+The live progress page (Rule 23) mirrors this table: one track station per phase, updated at the milestones listed in `references/progress-page.md`.
 
 Phase transitions are automatic — finishing a phase means starting the next phase's first step in the same turn — except the Assess questions, the who-runs question at the start of Run, and the user-run wait-for-signal.
 
@@ -108,6 +112,7 @@ Full router, tenant preflight, and the four questions live in the Assess section
 - Who runs the application is asked **after** Instrument, at the start of Run — not in Assess.
 - Never end a turn mid-verification. State exactly what remains unverified and the command that completes it.
 - Keys are never pasted into chat; point the user at env vars, a `.env` file, or a CLI profile.
+- When the live progress page is on (Rule 23), update it before each pause so it says what the user needs to do, and keep the chat as the place where questions are asked and answered.
 
 ## Phase 1 of 4 — Assess
 Analyze the repo — and the tenant, when query access is offered — to pick a maturity path and ask the four questions that drive every later phase.

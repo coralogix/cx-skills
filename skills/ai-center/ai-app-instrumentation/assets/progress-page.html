@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Center instrumentation</title>
+<meta name="claude:search" content="A live progress page for connecting a GenAI application to Coralogix AI Center. It shows the four phases (assess, instrument, run, verify) as a track, the decisions made, the files changed, the test run and a pass or fail table of checks. It reads like a status report that updates while the work goes on.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,600&display=swap">
+<style>
+/* VOICE work: a status report colleagues glance at while the agent works
+   IDEA a weekly leader page: red tab, headline finding, ruled panels
+   PICTURE the four-phase track, large, the live phase marked in red
+   COLOUR white, ink #121212, red #e3120b for live and failing, slate #2e6f8e for passed, panels #e3ecf0; night #10191e
+   TYPE Source Serif 4 600 display + Inter
+   LAYOUT tab, headline and key figures across; track full width; then two columns of panels; one column under 720px */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#10191e);--ink:light-dark(#121212,#e8edf0);--mute:light-dark(#55606a,#9aa8b2);--rule:light-dark(#d5dde2,#2a3a44);--panel:light-dark(#e3ecf0,#172630);--red:light-dark(#e3120b,#ff5a4f);--slate:light-dark(#2e6f8e,#7cc0de)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,40px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.tab{display:inline-block;background:var(--red);color:#fff;font-weight:600;font-size:14px;padding:4px 10px}
+h1{font:600 clamp(30px,4.4vw,48px)/1.08 "Source Serif 4",Georgia,serif;letter-spacing:-.02em;margin:14px 0 8px;text-wrap:balance;max-width:28ch}
+h2{font:600 22px/1.2 "Source Serif 4",Georgia,serif;margin:0 0 10px}
+.sub{color:var(--mute);margin:0;font-size:15px}
+.top{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:24px 40px;align-items:end}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));gap:0;border-top:2px solid var(--ink)}
+.fig1{padding:10px 12px 4px 0;border-right:1px solid var(--rule)}
+.fig1:last-child{border-right:0}
+.fig1 b{display:block;font:600 clamp(26px,3vw,34px)/1.1 "Source Serif 4",Georgia,serif;white-space:nowrap}
+.fig1 span{font-size:13px;color:var(--mute)}
+.track{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-top:28px;position:relative}
+.st{position:relative;padding:44px 14px 16px 0}
+.st::before{content:"";position:absolute;top:15px;left:0;right:0;height:4px;background:var(--rule)}
+.st.done::before{background:var(--slate)}
+.st.active::before{background:linear-gradient(90deg,var(--slate),var(--red))}
+.dot{position:absolute;top:4px;left:0;width:26px;height:26px;border-radius:50%;background:var(--bg);border:4px solid var(--rule)}
+.done .dot{background:var(--slate);border-color:var(--slate)}
+.active .dot{border-color:var(--red);background:var(--red)}
+.active .dot::after{content:"";position:absolute;inset:-9px;border-radius:50%;border:2px solid var(--red);animation:ping 2s ease-out infinite}
+.failed .dot{background:var(--bg);border-color:var(--red)}
+.skipped{opacity:.5}
+@keyframes ping{from{transform:scale(.6);opacity:1}to{transform:scale(1.4);opacity:0}}
+@media(prefers-reduced-motion:reduce){.active .dot::after{animation:none;opacity:0}}
+.st .n{font-size:13px;color:var(--mute)}
+.st h3{font:600 clamp(20px,2.4vw,28px)/1.1 "Source Serif 4",Georgia,serif;margin:2px 0 6px}
+.st p{margin:0;font-size:14px;color:var(--mute)}
+.active h3{color:var(--red)}
+.now{margin-top:8px;background:var(--panel);padding:14px 16px;display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline}
+.now b{font-weight:600}
+.pill{font-size:13px;font-weight:600;padding:2px 8px;border:1.5px solid currentColor;white-space:nowrap}
+.p-running{color:var(--red)}.p-waiting{color:var(--ink)}.p-blocked,.p-failed{color:var(--red)}.p-done{color:var(--slate)}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px 48px}
+section{border-top:1px solid var(--ink);padding-top:12px}
+section.wide{grid-column:1/-1}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{text-align:left;font-weight:600;color:var(--mute);font-size:13px;border-bottom:1px solid var(--rule);padding:6px 10px 6px 0}
+td{border-bottom:1px solid var(--rule);padding:7px 10px 7px 0;vertical-align:top}
+td code,li code{font-size:13px;overflow-wrap:anywhere}
+.r{font-weight:600;white-space:nowrap}
+.r-PASS{color:var(--slate)}.r-FAIL,.r-BLOCKED{color:var(--red)}.r-PENDING,.r-NA{color:var(--mute)}
+.sev{white-space:nowrap;font-weight:600}.sev-blocking{color:var(--red)}
+dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 16px;margin:0;font-size:15px}
+dt{color:var(--mute)}dd{margin:0;overflow-wrap:anywhere}
+ul.log{list-style:none;padding:0;margin:0;font-size:14px}
+ul.log li{display:grid;grid-template-columns:4.5em minmax(0,1fr);gap:10px;padding:5px 0;border-bottom:1px solid var(--rule)}
+ul.log time{color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums}
+.empty{color:var(--mute);font-size:14px;margin:0}
+a{color:var(--slate)}
+.foot{color:var(--mute);font-size:13px}
+@media(max-width:720px){.top,.cols{grid-template-columns:minmax(0,1fr)}.track{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--rule)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:2px 0}.stack td::before{content:attr(data-l);color:var(--mute);flex:none}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <div class="top">
+    <div>
+      <span class="tab" id="tab">AI Center</span>
+      <h1 id="headline">Connecting a GenAI app to AI Center</h1>
+      <p class="sub" id="sub"></p>
+    </div>
+    <div class="figs" id="figs"></div>
+  </div>
+  <div class="track" id="track"></div>
+  <div class="now" id="now"></div>
+</div></header>
+<main class="band" style="padding-top:8px"><div class="wrap cols" id="cols"></div></main>
+<footer class="band" style="padding-top:0"><div class="wrap foot" id="foot"></div></footer>
+
+<!-- The agent replaces only this JSON block. Schema: references/progress-page.md
+     Hosted (artifact): republished at each milestone. Local file: reloads itself every 5 s until status is "done". -->
+<script type="application/json" id="cx-progress">
+{
+  "sample": true,
+  "app": "support-bot",
+  "subsystem": "chat-api",
+  "mode": "full",
+  "headline": "Instrumenting support-bot: code is in, waiting for the test run",
+  "status": "waiting",
+  "now": "Waiting for you to run the support chat flow with marker probe-7f3a",
+  "updated": "2026-12-09T10:42:00Z",
+  "phases": [
+    {"name": "Assess", "state": "done", "note": "M1: no OpenTelemetry yet"},
+    {"name": "Instrument", "state": "done", "note": "OpenAI v2 instrumentor, direct OTLP"},
+    {"name": "Run", "state": "active", "note": "You run it"},
+    {"name": "Verify", "state": "todo", "note": ""}
+  ],
+  "facts": [
+    {"label": "Tenant", "value": "eu2, profile default"},
+    {"label": "Archive", "value": "connected"},
+    {"label": "Environments", "value": "local dev, staging"}
+  ],
+  "decisions": [
+    {"what": "Naming", "value": "support-bot / chat-api, from the existing service name", "by": "skill"},
+    {"what": "Capture prompts", "value": "Yes, mask customer emails", "by": "you"},
+    {"what": "Flow to test", "value": "The support chat, two turns with a tool call", "by": "you"}
+  ],
+  "sources": [
+    {"path": "Chat endpoint", "source": "opentelemetry-instrumentation-openai-v2 2.4b0", "rung": 1, "shape": "New"},
+    {"path": "Ticket summarizer", "source": "same instrumentor", "rung": 1, "shape": "New"}
+  ],
+  "files": [
+    {"path": "app/telemetry.py", "change": "Tracer provider, instrumentor, shutdown on exit"},
+    {"path": ".env.example", "change": "Export and content-capture switches, with the prompt warning"},
+    {"path": "deploy/staging.env:14", "change": "OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT=true"}
+  ],
+  "run": {"marker": "probe-7f3a", "entry": "POST /chat (public API)", "who": "you", "start": "", "end": ""},
+  "gates": [],
+  "findings": [],
+  "fine": "",
+  "unchecked": "",
+  "next": "",
+  "links": [],
+  "log": [
+    {"t": "2026-12-09T10:05:00Z", "text": "Read the skill and started assessing the repo"},
+    {"t": "2026-12-09T10:09:00Z", "text": "Tenant checks passed: archive connected, app not registered yet"},
+    {"t": "2026-12-09T10:14:00Z", "text": "You answered the four setup questions"},
+    {"t": "2026-12-09T10:31:00Z", "text": "Instrumentation added; wiring tests pass and the test suite exports nothing"},
+    {"t": "2026-12-09T10:42:00Z", "text": "Asked you to run the app"}
+  ]
+}
+</script>
+<script>
+{
+  const $ = id => document.getElementById(id);
+  const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const arr = v => Array.isArray(v) ? v : [];
+  const safeUrl = u => /^https:\/\//i.test(String(u || '')) ? String(u) : '';
+  const fmtTime = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}); };
+  const ago = iso => { const d = new Date(iso); if (isNaN(d)) return ''; const m = Math.round((Date.now() - d) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : Math.round(m / 60) + ' h ago'; };
+  const statusWord = {running: 'Working', waiting: 'Waiting for you', blocked: 'Blocked', done: 'Done', failed: 'Needs fixing'};
+  let S = {};
+  try { S = JSON.parse($('cx-progress').textContent); } catch (e) { S = {headline: 'Progress data could not be read', status: 'blocked'}; }
+
+  const table = (heads, rows, cls) => rows.length
+    ? `<div class="scroll"><table class="${cls || ''}"><thead><tr>${heads.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map((c, i) => `<td data-l="${esc(heads[i])}">${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+    : '';
+  const sec = (title, body, empty, wide) => `<section${wide ? ' class="wide"' : ''}><h2>${esc(title)}</h2>${body || `<p class="empty">${esc(empty)}</p>`}</section>`;
+
+  function render() {
+    const gates = arr(S.gates), must = gates.filter(g => g.tier === 'MUST');
+    const pass = g => g.result === 'PASS';
+    const status = S.status || 'running';
+    document.title = (S.app ? S.app + ': ' : '') + 'AI Center instrumentation';
+    $('tab').textContent = S.mode === 'verify-only' ? 'AI Center check' : 'AI Center setup';
+    $('headline').textContent = S.headline || 'Connecting a GenAI app to AI Center';
+    $('sub').textContent = [S.app && S.subsystem ? S.app + ' / ' + S.subsystem : S.app, S.sample ? 'Sample data: the agent replaces it when the work starts' : ''].filter(Boolean).join(' · ');
+
+    const figs = [
+      [must.length ? `${must.filter(pass).length} of ${must.length}` : '–', 'required checks passed'],
+      [gates.length ? `${gates.filter(pass).length} of ${gates.length}` : '–', 'all checks passed'],
+      [String(arr(S.files).length), 'files changed'],
+      [ago(S.updated) || '–', 'last update']
+    ];
+    $('figs').innerHTML = figs.map(([v, l]) => `<div class="fig1"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('');
+
+    $('track').innerHTML = arr(S.phases).map((p, i) =>
+      `<div class="st ${esc(p.state)}"><span class="dot"></span><div class="n">Phase ${i + 1}${p.state === 'skipped' ? ', skipped' : ''}</div><h3>${esc(p.name)}</h3><p>${esc(p.note)}</p></div>`).join('');
+
+    $('now').innerHTML = `<span class="pill p-${esc(status)}">${esc(statusWord[status] || status)}</span><b>${esc(S.now || '')}</b>`;
+
+    const out = [];
+    if (S.findings && arr(S.findings).length || S.fine || S.unchecked || S.next) {
+      out.push(sec('Findings', table(['Severity', 'Finding', 'Owner'], arr(S.findings).map(f => [`<span class="sev sev-${esc(String(f.severity).split(' ')[0])}">${esc(f.severity)}</span>`, esc(f.text), esc(f.owner)]), 'stack')
+        + (S.fine ? `<p><b>Already fine:</b> ${esc(S.fine)}</p>` : '') + (S.unchecked ? `<p><b>Could not check:</b> ${esc(S.unchecked)}</p>` : '') + (S.next ? `<p><b>Next:</b> ${esc(S.next)}</p>` : ''), '', true));
+    }
+    out.push(sec('Checks', table(['Check', 'Level', 'Result', 'Evidence'], gates.map(g => [esc(g.name) + (g.id ? ` (${esc(g.id)})` : ''), esc(g.tier), `<span class="r r-${esc(String(g.result).replace('/', ''))}">${esc(g.result)}</span>`, esc(g.evidence)]), 'stack'), 'The checks run in the Verify phase, against spans read back from the archive.', true));
+    out.push(sec('Setup', arr(S.facts).length ? `<dl>${arr(S.facts).map(f => `<dt>${esc(f.label)}</dt><dd>${esc(f.value)}</dd>`).join('')}</dl>` : '', 'Filled in once the tenant and repo are checked.'));
+    out.push(sec('Decisions', table(['Decision', 'Choice', 'By'], arr(S.decisions).map(d => [esc(d.what), esc(d.value), esc(d.by)]), 'stack'), 'None yet.'));
+    out.push(sec('Where the spans come from', table(['Call path', 'Span source', 'Shape'], arr(S.sources).map(s => [esc(s.path), esc(s.source), esc(s.shape)]), 'stack'), 'Chosen in the Instrument phase.'));
+    out.push(sec('Files changed', table(['File', 'Change'], arr(S.files).map(f => [`<code>${esc(f.path)}</code>`, esc(f.change)]), 'stack'), S.mode === 'verify-only' ? 'Verify only: no repo changes.' : 'No changes yet.'));
+    const r = S.run || {};
+    const runRows = [['Who runs it', r.who], ['Entry point', r.entry], ['Probe marker', r.marker], ['Window (UTC)', r.start ? `${r.start} to ${r.end || 'running'}` : '']].filter(x => x[1]);
+    out.push(sec('Test run', runRows.length ? `<dl>${runRows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : '', 'Starts after the code is in place.'));
+    const links = arr(S.links).filter(l => safeUrl(l.url));
+    out.push(sec('Activity', `<ul class="log">${arr(S.log).slice().reverse().map(l => `<li><time>${esc(fmtTime(l.t))}</time><span>${esc(l.text)}</span></li>`).join('')}</ul>`
+      + (links.length ? `<p>${links.map(l => `<a href="${esc(safeUrl(l.url))}">${esc(l.label)}</a>`).join(' · ')}</p>` : ''), 'Nothing yet.'));
+    $('cols').innerHTML = out.join('');
+    $('foot').textContent = 'This page updates as the agent works. It shows no keys and no prompt or response text.';
+  }
+  render();
+  const tick = setInterval(render, 30000);
+  // Local-file mode: the agent rewrites this file at each milestone; reload to pick it up, keeping the scroll position.
+  if (location.protocol === 'file:') {
+    try { const y = sessionStorage.getItem('cxScroll'); if (y) scrollTo(0, +y); } catch (e) {}
+    if (S.status !== 'done') {
+      const reload = setTimeout(() => { try { sessionStorage.setItem('cxScroll', String(scrollY)); } catch (e) {} location.reload(); }, 5000);
+    }
+  }
+}
+</script>
+</body>
+</html>

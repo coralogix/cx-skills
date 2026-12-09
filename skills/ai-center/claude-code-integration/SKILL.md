@@ -83,7 +83,7 @@ Ask only what these checks do not answer:
 | How do your developers sign in to Claude Code? | Claude Team or Enterprise plan / a third-party platform, such as Amazon Bedrock or Google Vertex AI / Claude apps gateway / only my own machine | Claude Team or Enterprise |
 | Which Coralogix region is your team in? (only without a cx profile) | The regions from the endpoints page | — |
 | Which subsystem name should the data have? | The team or company name / one name per team | The team or company name |
-| Do you also want prompts and responses in Coralogix? | No / Yes | No. Explain that they can carry sensitive data. |
+| Do you also want prompts and responses in Coralogix? | No / Yes | None. Mark no option as recommended. Say that they can carry sensitive data. |
 
 ## Stage 2 — Telemetry
 1. From the Claude Code page, take the settings for the delivery path: the managed settings `env` block, the `gateway.yaml` blocks for Claude apps gateway, or the per-developer `env` block. Add the content capture variables only when the user said yes. Add no `hooks` block: the plugin brings the hooks.

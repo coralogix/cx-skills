@@ -121,6 +121,7 @@ Sessions that sign in with an API key, Amazon Bedrock, Google Vertex AI, or a Cl
 2. List the repository folder and read every deploy script, including its comments. If one targets the MDM tool, use it, and write no new one.
 3. Otherwise search the MDM tool's current documentation: how it runs a script, which user it runs as, which script formats it accepts, and how to scope a script to one device. Write `coralogix-claude-code/deploy-<mdm>.sh` or `.ps1`, based on the existing deploy scripts. Keep `claude.sh` and `claude.ps1` unchanged, at `/usr/local/bin/claude.sh` (root, mode 755) on macOS and `C:\ProgramData\Coralogix\claude-code\claude.ps1` on Windows, because the hook command calls these paths. Put no secret in the script. Cite the documentation you used.
 4. Add the `hooks` key of `managed-settings.example.json` to the same settings source as the `env` block, because Claude Code takes hooks only from the highest managed source.
+   - **Claude apps gateway:** the endpoint and key are set on the gateway, so the hook finds none in the client settings. Add `CX_HOOK_OTLP_ENDPOINT` and `CX_HOOK_API_KEY` to the same `env` block.
 5. Write `coralogix-claude-code/IT-HANDOFF.md`: what to deploy, where, as which user, to which test machine, and how to check that the file exists. Tell the user to read the script, send the handoff to IT, and come back to this skill when the test machine has the script.
 
 ## Stage 5 — Check hooks
@@ -129,7 +130,7 @@ Sessions that sign in with an API key, Amazon Bedrock, Google Vertex AI, or a Cl
 3. About a minute later, find the spans dataset with `cx datasets list` (its name ends in `claude_code.spans`) and query it over an absolute UTC window that covers the session:
 
 ```bash
-cx dataprime query "source <dataset> | filter \$l.operationName.startsWith('agent_hook') | groupby \$d.tags['session_id']:string as session, \$l.operationName aggregate count() as spans" --start <start> --end <end>
+cx dataprime query "source <dataset> | filter \$l.operationName.startsWith('agent_hook') | groupby \$d.tags['session_id']:string as session, \$l.operationName, \$d.tags['vcs_ref_head_name']:string as branch aggregate count() as spans" --start <start> --end <end>
 ```
 
 A pass is one `agent_hook.SessionStart`, `agent_hook.UserPromptSubmit`, and `agent_hook.PostToolUse` span per event of the test session, with the branch in `vcs_ref_head_name`. Two spans per event means two hook sources (Rule 6). Without a cx profile, give the user the same query for **Explore**. The dataset is restricted by default, so they grant read access in its access policy first.

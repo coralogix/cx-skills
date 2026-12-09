@@ -73,12 +73,28 @@ ul.log time{color:var(--mute);white-space:nowrap;font:13px/1.6 var(--mono)}
 .empty{color:var(--mute);font-size:14px;margin:0}
 a{color:var(--acc)}
 .foot{color:var(--mute);font-size:13px}
+.ask{background:var(--amber);color:#111}
+.ask .wrap{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 18px;align-items:start}
+.ask .ico{width:44px;height:44px;border-radius:50%;background:#111;color:var(--amber);display:grid;place-items:center;font:600 22px/1 Geist,sans-serif;grid-row:span 3}
+.ask h2{font-size:clamp(20px,2.4vw,26px);margin:0;color:#111}
+.ask p{margin:0;font-weight:500}
+.ask ol{margin:4px 0 0;padding-left:1.2em;font-size:15px}
+.ask li{margin:2px 0}
+.ask[hidden]{display:none}
+@media(prefers-reduced-motion:no-preference){.ask .ico{animation:nudge 1.6s ease-in-out infinite}}
+@keyframes nudge{0%,100%{transform:translateX(0)}50%{transform:translateX(-5px)}}
 @media(max-width:860px){.top{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:720px){.cols{grid-template-columns:minmax(0,1fr)}.track{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--rule)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:2px 0}.stack td::before{content:attr(data-l);color:var(--mute);flex:none}}
 </style>
 </head>
 <body>
+<div class="band ask" id="ask" role="alert" hidden><div class="wrap">
+  <span class="ico" aria-hidden="true">&larr;</span>
+  <h2 id="ask-title"></h2>
+  <p id="ask-where"></p>
+  <ol id="ask-items"></ol>
+</div></div>
 <header class="band"><div class="wrap">
   <div class="top">
     <div>
@@ -105,12 +121,13 @@ a{color:var(--acc)}
   "mode": "full",
   "headline": "Instrumenting support-bot: code is in, waiting for the test run",
   "status": "waiting",
-  "now": "Waiting for you to run the support chat flow with marker probe-7f3a",
+  "now": "Waiting for two answers in the chat before running the app",
+  "ask": {"title": "Two answers needed before I run the app", "where": "the Claude Code chat", "items": ["Should I run the app, or will you run it?", "Is OPENAI_API_KEY set in .env? Answer yes or no; never paste the key."]},
   "updated": "2026-12-09T10:42:00Z",
   "phases": [
     {"name": "Assess", "state": "done", "note": "M1: no OpenTelemetry yet"},
     {"name": "Instrument", "state": "done", "note": "OpenAI v2 instrumentor, direct OTLP"},
-    {"name": "Run", "state": "active", "note": "You run it"},
+    {"name": "Run", "state": "active", "note": "Who runs it: waiting for your answer"},
     {"name": "Verify", "state": "todo", "note": ""}
   ],
   "facts": [
@@ -132,7 +149,7 @@ a{color:var(--acc)}
     {"path": ".env.example", "change": "Export and content-capture switches, with the prompt warning"},
     {"path": "deploy/staging.env:14", "change": "OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT=true"}
   ],
-  "run": {"marker": "probe-7f3a", "entry": "POST /chat (public API)", "who": "you", "start": "", "end": ""},
+  "run": {"marker": "probe-7f3a", "entry": "POST /chat (public API)", "who": "", "start": "", "end": ""},
   "gates": [],
   "findings": [],
   "fine": "",
@@ -144,7 +161,7 @@ a{color:var(--acc)}
     {"t": "2026-12-09T10:09:00Z", "text": "Tenant checks passed: archive connected, app not registered yet"},
     {"t": "2026-12-09T10:14:00Z", "text": "You answered the four setup questions"},
     {"t": "2026-12-09T10:31:00Z", "text": "Instrumentation added; wiring tests pass and the test suite exports nothing"},
-    {"t": "2026-12-09T10:42:00Z", "text": "Asked you to run the app"}
+    {"t": "2026-12-09T10:42:00Z", "text": "Asked who runs the app"}
   ]
 }
 </script>
@@ -169,7 +186,14 @@ a{color:var(--acc)}
     const gates = arr(S.gates), must = gates.filter(g => g.tier === 'MUST');
     const pass = g => g.result === 'PASS';
     const status = S.status || 'running';
-    document.title = (S.app ? S.app + ': ' : '') + 'AI Center instrumentation';
+    const ask = S.ask && (S.ask.title || arr(S.ask.items).length) ? S.ask : null;
+    document.title = (ask ? '(!) Input needed · ' : '') + (S.app ? S.app + ': ' : '') + 'AI Center instrumentation';
+    $('ask').hidden = !ask;
+    if (ask) {
+      $('ask-title').textContent = ask.title || 'Your input is needed';
+      $('ask-where').textContent = 'Go back to ' + (ask.where || 'the agent') + ' to answer. This page keeps updating once you do.';
+      $('ask-items').innerHTML = arr(ask.items).map(i => `<li>${esc(i)}</li>`).join('');
+    }
     $('tab').textContent = S.mode === 'verify-only' ? 'AI Center check' : 'AI Center setup';
     $('headline').textContent = S.headline || 'Connecting a GenAI app to AI Center';
     $('sub').textContent = [S.app && S.subsystem ? S.app + ' / ' + S.subsystem : S.app, S.sample ? 'Sample data: the agent replaces it when the work starts' : ''].filter(Boolean).join(' · ');

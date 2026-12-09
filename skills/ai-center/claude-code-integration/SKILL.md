@@ -71,7 +71,12 @@ Fetch these when you need them. Never write settings from memory.
 9. **Ask only what is the user's to decide.** Ask in one call, with the agent's structured question tool when it has one, the recommended option first. Infer the rest and list it in the report.
 
 ## Stage 1 — Ask
-Run `cx profiles list` first. A profile gives the region, so do not ask for it. With no profile, offer to set one up (`cx init --oauth --url <the Coralogix URL they open> --no-skills`), so that you can run the checks yourself.
+Find out what already exists before you ask anything:
+1. **The team.** Run `cx profiles list`. With several profiles, run the Stage 3 query once with every profile (`cx metrics query '<query>' --profile <a> --profile <b> ...`). A profile that already has `claude_code_*` metrics is the team that receives the data: recommend it, and do not ask the user to pick from a long list. A profile also gives the region. With no profile, offer to set one up (`cx init --oauth --url <the Coralogix URL they open> --no-skills`), so that you can run the checks yourself.
+2. **The settings on this machine.** Read the `env` block of `~/.claude/remote-settings.json` (the admin console settings) and `~/.claude/settings.json`. Show only the endpoint, the application and subsystem, and the variable names. Never print `OTEL_EXPORTER_OTLP_HEADERS`. Also run `claude plugin list` and look for `coralogix-roi-hooks`.
+3. **Existing telemetry or hooks** change the plan: Stage 2 shows only the keys to add or change (Rule 3), and a stage whose check already passes is done. Say what you found in one short table before the questions.
+
+Ask only what these checks do not answer:
 
 | Question | Options | Recommended |
 |---|---|---|
@@ -125,15 +130,15 @@ Sessions that sign in with an API key, Amazon Bedrock, Google Vertex AI, or a Cl
 5. Write `coralogix-claude-code/IT-HANDOFF.md`: what to deploy, where, as which user, to which test machine, and how to check that the file exists. Tell the user to read the script, send the handoff to IT, and come back to this skill when the test machine has the script.
 
 ## Stage 5 — Check hooks
-1. On the machine, the user starts `claude`. With the plugin, the sync runs in the background: when Claude Code shows `Plugins changed. Run /reload-plugins to activate.`, they run `/reload-plugins`. `claude plugin list` shows `coralogix-roi-hooks@synced`, and `/hooks` lists the hook command for `SessionStart`, `UserPromptSubmit`, `PostToolUse`, `CwdChanged`, and `SessionEnd`.
-2. The user starts a session in a Git repository on a branch, sends a prompt, and asks for one file edit.
-3. About a minute later, find the spans dataset with `cx datasets list` (its name ends in `claude_code.spans`) and query it over an absolute UTC window that covers the session:
+1. `claude plugin list` shows `coralogix-roi-hooks@synced`. If the plugin arrived during this session, ask the user to run `/reload-plugins`, so that this session loads its hooks.
+2. **Probe with this session.** Its ID is in `$CLAUDE_CODE_SESSION_ID`. The span carries a branch only in a Git repository with at least one commit, on a branch. If the working folder is not one, create `coralogix-claude-code/probe/` as a new repository with one commit on the branch `coralogix-hook-check`, and `cd` into it. Then change one file there with the **Write or Edit tool**, not with Bash, because only those tools fire `PostToolUse`. Do not start a nested `claude -p` session for the probe: in testing, a nested session in a new folder sent no hook spans.
+3. About a minute later, find the spans dataset with `cx datasets list` (its name ends in `claude_code.spans`) and query it for the session ID over an absolute UTC window that covers the probe:
 
 ```bash
-cx dataprime query "source <dataset> | filter \$l.operationName.startsWith('agent_hook') | groupby \$d.tags['session_id']:string as session, \$l.operationName, \$d.tags['vcs_ref_head_name']:string as branch aggregate count() as spans" --start <start> --end <end>
+cx dataprime query "source <dataset> | filter \$l.operationName.startsWith('agent_hook') && \$d.tags['session_id']:string == '<session id>' | groupby \$d.tags['session_id']:string as session, \$l.operationName, \$d.tags['vcs_ref_head_name']:string as branch aggregate count() as spans" --start <start> --end <end>
 ```
 
-A pass is one `agent_hook.SessionStart`, `agent_hook.UserPromptSubmit`, and `agent_hook.PostToolUse` span per event of the test session, with the branch in `vcs_ref_head_name`. Two spans per event means two hook sources (Rule 6). Without a cx profile, give the user the same query for **Explore**. The dataset is restricted by default, so they grant read access in its access policy first.
+A pass is one `agent_hook.SessionStart`, `agent_hook.UserPromptSubmit`, and `agent_hook.PostToolUse` span per event of this session, with the branch in `vcs_ref_head_name` on the spans after the probe. Finish the check in this session. Ask the user to run another session only when this one cannot load the plugin. Two spans per event means two hook sources (Rule 6). Without a cx profile, give the user the same query for **Explore**. The dataset is restricted by default, so they grant read access in its access policy first.
 
 | Symptom | Cause | Fix |
 |---|---|---|
